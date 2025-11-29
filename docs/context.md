@@ -15,6 +15,15 @@
 - **Package Manager:** [pnpm](https://pnpm.io/) (inferred from lockfile)
 - **Linting:** ESLint
 
+## Status & Experiments
+
+- **AI Integration:** actively testing various AI models using Vercel AI SDK.
+- **Model Exploration:**
+  - Validated: Gemini models (via `test-gemini.ts`).
+  - Validated: `gemini-3-pro-image-preview` for image generation (via `test-banana.ts`).
+- **Key Insight:** Gemini image models (e.g., `gemini-3-pro-image-preview`) use `generateText()` with `responseModalities: ["IMAGE"]`, NOT `generateImage()`. The `google.image()` method is only for Imagen models.
+- **Future Direction:** exploring diverse AI providers and custom model configurations to ensure robust AI capabilities.
+
 ## High-Level Architecture
 
 The project uses the **Next.js App Router** architecture.
