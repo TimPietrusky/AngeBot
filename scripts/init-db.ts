@@ -17,11 +17,11 @@ async function main() {
     await client.connect();
     console.log('Connected to database');
 
-    // Dropping table to ensure clean schema change from TEXT[] to JSONB
+    // Dishes table
     await client.query('DROP TABLE IF EXISTS dishes');
     console.log("Dropped table 'dishes' if it existed.");
 
-    const createTableQuery = `
+    const createDishesTableQuery = `
       CREATE TABLE dishes (
         id UUID PRIMARY KEY,
         name TEXT NOT NULL,
@@ -31,9 +31,23 @@ async function main() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `;
+    await client.query(createDishesTableQuery);
+    console.log("Table 'dishes' created.");
 
-    await client.query(createTableQuery);
-    console.log("Table 'dishes' created with JSONB ingredients.");
+    // Inventory snapshots table
+    await client.query('DROP TABLE IF EXISTS inventory_snapshots');
+    console.log("Dropped table 'inventory_snapshots' if it existed.");
+
+    const createInventoryTableQuery = `
+      CREATE TABLE inventory_snapshots (
+        id UUID PRIMARY KEY,
+        items JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `;
+    await client.query(createInventoryTableQuery);
+    console.log("Table 'inventory_snapshots' created.");
+
   } catch (err) {
     console.error('Error initializing database:', err);
     process.exit(1);

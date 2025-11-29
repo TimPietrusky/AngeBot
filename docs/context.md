@@ -4,7 +4,7 @@
 
 **Project Name:** stock2sale
 **Description:** A stock management and sales AI assistant for small restaurants.
-**Phase:** Phase 1 (Dish Teacher) - Digitizing menu items from natural language descriptions.
+**Phase:** Phase 2 (Inventory) - Digitizing stock from receipt photos.
 
 ## Tech Stack
 
@@ -19,19 +19,21 @@
 
 ## Status & Experiments
 
-- **Current Focus:** Phase 1 - Dish Digitization.
+- **Current Focus:** Preparing for Phase 3 (Promos & Insights).
 - **Completed:**
-  - Postgres setup via Docker Compose.
-  - Backend API for parsing recipes using Gemini (`/api/parse-recipe`).
-  - Frontend UI for "Teach me your dish" flow.
+  - **Phase 1 (Dish Teacher):**
+    - Backend API for parsing recipes using Gemini (`/api/parse-recipe`).
+    - Frontend UI for "Teach me your dish" flow.
+  - **Phase 2 (Inventory):**
+    - Backend API for receipt parsing via Gemini Vision (`/api/parse-receipt`).
+    - Inventory data model and Postgres persistence (`inventory_snapshots` table).
+    - Frontend UI for receipt upload and inventory visualization.
+    - Client-side "Max dishes" calculation logic.
 - **AI Integration:**
   - Validated: Gemini models (via `test-gemini.ts` and production usage in `app/api/parse-recipe`).
-  - Model: `gemini-3-pro-preview` used for dish parsing.
+  - Model: `gemini-3-pro-preview` used for dish parsing and receipt analysis.
   - Validated: `gemini-3-pro-image-preview` for image generation.
-  - Validated: Gemini vision for image analysis (receipt extraction via `test-receipt-vision.ts`).
-- **Key Insights:**
-  - Image generation: `generateText()` with `responseModalities: ["IMAGE"]`.
-  - Image input: Use `messages` with content parts containing `{ type: "image", image: "data:mime;base64,..." }`.
+  - Production: Gemini Vision integrated for extracting structured inventory data from receipt images.
 
 ## High-Level Architecture
 
@@ -44,8 +46,8 @@ The project uses the **Next.js App Router** architecture.
 ## Project Structure
 
 - `app/`:
-  - `api/`: Backend API routes (`parse-recipe`, `dishes`).
-  - `page.tsx`: Main UI for Dish Teacher (Client Component).
+  - `api/`: Backend API routes (`parse-recipe`, `dishes`, `parse-receipt`, `inventory`).
+  - `page.tsx`: Main UI for Dish Teacher & Inventory (Client Component).
 - `lib/`: Shared utilities (`db.ts`, `types.ts`).
 - `scripts/`: Maintenance and test scripts (`init-db.ts`, `test-gemini.ts`).
 - `docker-compose.yml`: Database infrastructure.

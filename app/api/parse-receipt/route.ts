@@ -1,0 +1,102 @@
+import { google } from '@ai-sdk/google';
+import { generateObject } from 'ai';
+import { z } from 'zod';
+import { pool } from '@/lib/db';
+import { randomUUID } from 'crypto';
+
+// Define schema matching the prompt requirements
+const inventoryItemSchema = z.object({
+  id: z.string().describe('normalized ingredient identifier in snake_case'),
+  name: z.string().describe('short human-readable name'),
+  quantity: z.number().describe('total quantity delivered'),
+  unit: z.enum(['g', 'kg', 'ml', 'l', 'pcs']).describe('unit of measurement'),
+  unitPrice: z.number().optional().describe('price per unit in euros'),
+  expiryDate: z.string().optional().describe('ISO 8601 date string YYYY-MM-DD'),
+});
+
+const receiptSchema = z.object({
+  items: z.array(inventoryItemSchema),
+});
+
+export async function POST(req: Request) {
+  try {
+    const formData = await req.formData();
+    const file = formData.get('file') as File | null;
+
+    if (!file) {
+      return new Response('No file uploaded', { status: 400 });
+    }
+
+    // Convert file to base64
+    const arrayBuffer = await file.arrayBuffer();
+    const base64Image = Buffer.from(arrayBuffer).toString('base64');
+    const mimeType = file.type || 'image/jpeg';
+
+    const result = await generateObject({
+      model: google('gemini-3-pro-preview'),
+      schema: receiptSchema,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              image: `data:${mimeType};base64,${base64Image}`,
+            },
+            {
+              type: 'text',
+              text: `You are helping a small restaurant digitize their inventory from a delivery receipt.
+You will receive an **image of a receipt** that lists food items delivered to the restaurant.
+
+Extract a list of items with these fields:
+
+- id – a normalized ingredient identifier in snake_case, e.g. "salami", "tomato_sauce", "mozzarella".
+  - Use simple generic ingredient names.
+  - Do not include brand names in the id.
+- name – a short human-readable name, e.g. "Salami".
+- quantity – numeric total amount delivered. Convert to a sensible base unit (e.g. grams or milliliters) where possible.
+- unit – one of "g", "kg", "ml", "l", "pcs".
+  - Prefer "g" instead of "kg" (convert 5 kg → 5000 g).
+  - Prefer "ml" instead of "l" (convert 5 l → 5000 ml).
+- unitPrice – optional, numeric price per unit in euros if clearly available.
+- expiryDate – optional, ISO 8601 date string YYYY-MM-DD if a best-before or expiry date is visible near the item.
+
+Ignore non-food items and fees (delivery charges, VAT, etc.).`
+            },
+          ],
+        },
+      ],
+    });
+
+    const inventoryData = result.object;
+    const id = randomUUID();
+    const createdAt = new Date().toISOString();
+
+    const query = `
+      INSERT INTO inventory_snapshots (id, items, created_at)
+      VALUES ($1, $2, $3)
+      RETURNING *
+    `;
+
+    const values = [
+      id,
+      JSON.stringify(inventoryData.items),
+      createdAt
+    ];
+
+    await pool.query(query, values);
+
+    return Response.json({
+      snapshot: {
+        id,
+        createdAt,
+        items: inventoryData.items
+      }
+    });
+
+  } catch (error) {
+    console.error('Error parsing receipt:', error);
+    return new Response('Internal Server Error', { status: 500 });
+  }
+}
+
