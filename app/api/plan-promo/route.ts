@@ -2,7 +2,7 @@ import { google } from '@ai-sdk/google';
 import { generateObject } from 'ai';
 import { z } from 'zod';
 import { pool } from '@/lib/db';
-import { Dish, InventoryItem, InventorySnapshot } from '@/lib/types';
+import { Dish, InventoryItem, InventorySnapshot, PromoImpact } from '@/lib/types';
 
 const promoPlanItemSchema = z.object({
   ingredientId: z.string(),
@@ -192,7 +192,56 @@ Respond with valid JSON only.`,
 
     const { promoPlan, uberPatch } = result.object;
 
-    // 6. Save promo to database (replace any existing suggested promo)
+    // 6. Compute impact for the promo
+    let impact: PromoImpact | undefined;
+    if (promoPlan.items.length > 0) {
+      const primaryItem = promoPlan.items[0];
+      const primaryIngredientId = primaryItem.ingredientId;
+      
+      // Find inventory item
+      const inventoryItem = snapshot.items.find((i: InventoryItem) => i.id === primaryIngredientId);
+      
+      // Find dish and its ingredient usage
+      const dish = dishes.find(d => d.id === primaryItem.dishId);
+      const dishIngredient = dish?.ingredients.find(i => i.id === primaryIngredientId);
+      
+      if (inventoryItem && dish && dishIngredient) {
+        // Convert inventory quantity to base unit (grams/ml)
+        let quantityInBaseUnit = inventoryItem.quantity;
+        if (inventoryItem.unit === 'kg') {
+          quantityInBaseUnit = inventoryItem.quantity * 1000;
+        } else if (inventoryItem.unit === 'l') {
+          quantityInBaseUnit = inventoryItem.quantity * 1000;
+        }
+        
+        // Calculate max dishes possible
+        const maxDishes = dishIngredient.amountPerDish > 0 
+          ? Math.floor(quantityInBaseUnit / dishIngredient.amountPerDish)
+          : 0;
+        
+        // Without promo: sell 20%, with promo: sell 80% => extra 60%
+        const estimatedExtraDishes = Math.round(maxDishes * 0.6);
+        
+        // Food saved: 60% of the at-risk ingredient quantity in kg
+        const estimatedFoodSavedKg = Math.round((quantityInBaseUnit / 1000) * 0.6 * 10) / 10;
+        
+        // Profit impact: extra dishes * profit per dish
+        // Profit per dish = oldPrice - ingredient cost (fall back to 1 EUR if no unitPrice)
+        const ingredientCostPerDish = inventoryItem.unitPrice 
+          ? (inventoryItem.unitPrice * dishIngredient.amountPerDish / 1000) 
+          : 1;
+        const profitPerDish = primaryItem.oldPrice - ingredientCostPerDish;
+        const estimatedProfitImpactEur = Math.round(estimatedExtraDishes * profitPerDish);
+        
+        impact = {
+          estimatedExtraDishes,
+          estimatedFoodSavedKg,
+          estimatedProfitImpactEur: Math.max(0, estimatedProfitImpactEur),
+        };
+      }
+    }
+
+    // 7. Save promo to database (replace any existing suggested promo)
     if (promoPlan.items.length > 0) {
       // Delete any existing suggested promos
       await pool.query(`DELETE FROM promos WHERE status = 'suggested'`);
@@ -205,7 +254,7 @@ Respond with valid JSON only.`,
       );
     }
 
-    return Response.json({ promoPlan, uberPatch });
+    return Response.json({ promoPlan: { ...promoPlan, impact }, uberPatch });
 
   } catch (error) {
     console.error('Error planning promo:', error);

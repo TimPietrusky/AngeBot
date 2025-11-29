@@ -36,12 +36,19 @@ export type PromoPlanItem = {
   newPrice: number;
 };
 
+export type PromoImpact = {
+  estimatedExtraDishes: number;
+  estimatedFoodSavedKg: number;
+  estimatedProfitImpactEur: number;
+};
+
 export type PromoPlan = {
   title: string;
   discountPercent: number;
   durationDays: number;
   items: PromoPlanItem[];
   explanation: string;
+  impact?: PromoImpact;
 };
 
 export type PromoStatus = 'suggested' | 'active' | 'expired' | 'cancelled';

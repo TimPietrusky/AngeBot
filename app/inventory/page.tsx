@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { Dish, InventorySnapshot, InventoryItem } from "@/lib/types";
 
 function Spinner() {
@@ -222,11 +223,30 @@ export default function InventoryPage() {
           )}
 
           {promoGenerated && !isPromoLoading && (
-            <div className="flex items-center justify-center gap-2 text-emerald-600 py-2">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <span className="text-sm font-medium">Promo suggestion ready! Check the dashboard.</span>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center gap-2 text-emerald-700">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                <span className="font-medium">Promo suggestion created based on your inventory!</span>
+              </div>
+              <p className="text-sm text-gray-600">
+                We analyzed your stock and created a promo to help sell items before they expire.
+              </p>
+              <div className="flex gap-3">
+                <Link
+                  href="/promo"
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-4 py-2 rounded-lg transition-colors text-sm"
+                >
+                  Review promo
+                </Link>
+                <Link
+                  href="/"
+                  className="bg-white hover:bg-gray-50 text-gray-700 font-medium px-4 py-2 rounded-lg border border-gray-200 transition-colors text-sm"
+                >
+                  Back to dashboard
+                </Link>
+              </div>
             </div>
           )}
 
@@ -237,7 +257,7 @@ export default function InventoryPage() {
                 <img
                   src={receiptPreview}
                   alt="Uploaded receipt"
-                  className="w-full max-h-64 object-contain bg-gray-50"
+                  className="w-full max-h-[500px] object-contain bg-gray-50"
                 />
               </div>
             </div>

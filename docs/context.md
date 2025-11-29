@@ -4,7 +4,7 @@
 
 **Project Name:** AngeBot (formerly stock2sale)
 **Description:** A stock management and sales AI assistant for small restaurants. Turns receipts and recipes into smart promos that sell stock before it expires.
-**Phase:** Phase 4 (Dashboard & Layout) - Multi-page light-mode app with clear dashboard story.
+**Phase:** Phase 5 (Insights & Social) - Impact metrics and social media caption generation.
 
 ## Tech Stack
 
@@ -19,7 +19,7 @@
 
 ## Status & Experiments
 
-- **Current Focus:** Phase 4 complete. Multi-page layout with light-mode theme and dashboard.
+- **Current Focus:** Phase 5 complete. Impact metrics and social caption generation.
 - **Completed:**
   - **Phase 1 (Dish Teacher):**
     - Backend API for parsing recipes using Gemini (`/api/parse-recipe`).
@@ -40,8 +40,14 @@
     - Light-mode theme with consistent accent color.
     - Dashboard with hero section, summary cards, and promo spotlight.
     - Separated flows into focused pages.
+  - **Phase 5 (Insights & Social):**
+    - `PromoImpact` type with estimatedExtraDishes, estimatedFoodSavedKg, estimatedProfitImpactEur.
+    - `/api/plan-promo` now computes and returns impact metrics.
+    - `/api/social-caption` endpoint for AI-generated Instagram captions.
+    - Dashboard impact hero card showing profit and food savings.
+    - Promo page social caption section with language toggle (EN/DE) and copy-to-clipboard.
 - **AI Integration:**
-  - Model: `gemini-3-pro-preview` for all AI tasks (dish parsing, receipt analysis, promo planning).
+  - Model: `gemini-3-pro-preview` for all AI tasks (dish parsing, receipt analysis, promo planning, social captions).
 
 ## High-Level Architecture
 
@@ -60,7 +66,7 @@ The project uses the **Next.js App Router** architecture with a multi-page layou
   - `dishes/page.tsx`: Dish teaching form and dishes table.
   - `inventory/page.tsx`: Receipt upload and inventory table.
   - `promo/page.tsx`: Stock agent and promo preview with Uber patch.
-  - `api/`: Backend API routes (`parse-recipe`, `dishes`, `parse-receipt`, `inventory`, `plan-promo`).
+  - `api/`: Backend API routes (`parse-recipe`, `dishes`, `parse-receipt`, `inventory`, `plan-promo`, `social-caption`).
 - `lib/`: Shared utilities (`db.ts`, `types.ts` with promo types).
 - `public/`: Static assets including `angebot-logo.png`.
 - `scripts/`: Maintenance and test scripts (`init-db.ts`, `test-gemini.ts`).
