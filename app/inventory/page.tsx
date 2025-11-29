@@ -78,13 +78,9 @@ export default function InventoryPage() {
     try {
       const res = await fetch("/api/plan-promo", { method: "POST" });
       if (res.ok) {
-        const data = await res.json();
-        sessionStorage.setItem("lastPromoPlan", JSON.stringify(data.promoPlan));
-        sessionStorage.setItem("lastUberPatch", JSON.stringify(data.uberPatch));
-        sessionStorage.setItem("promoGeneratedAt", new Date().toISOString());
         setPromoGenerated(true);
       }
-    } catch (e) {
+    } catch {
       console.error("Failed to generate promo");
     } finally {
       setIsPromoLoading(false);

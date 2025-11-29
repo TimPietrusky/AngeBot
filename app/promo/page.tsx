@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { PromoPlan, UberMenuPatch, Dish, InventorySnapshot } from "@/lib/types";
+import { StoredPromo, UberMenuPatch, Dish, InventorySnapshot, PromoPlanItem } from "@/lib/types";
 import Link from "next/link";
 
 function Spinner() {
@@ -23,41 +23,54 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   );
 }
 
+type EditableItem = PromoPlanItem & {
+  selected: boolean;
+};
+
 export default function PromoPage() {
   const router = useRouter();
-  const [promoPlan, setPromoPlan] = useState<PromoPlan | null>(null);
+  const [promo, setPromo] = useState<StoredPromo | null>(null);
+  const [editableItems, setEditableItems] = useState<EditableItem[]>([]);
   const [uberPatch, setUberPatch] = useState<UberMenuPatch | null>(null);
   const [isPromoLoading, setIsPromoLoading] = useState(false);
   const [promoError, setPromoError] = useState<string | null>(null);
-  const [promoActivated, setPromoActivated] = useState(false);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const loadPromos = async () => {
+    // Try to load suggested promo first, then active
+    const suggestedRes = await fetch("/api/promos?status=suggested");
+    if (suggestedRes.ok) {
+      const data = await suggestedRes.json();
+      if (data.promos?.length > 0) {
+        const loadedPromo = data.promos[0];
+        setPromo(loadedPromo);
+        setEditableItems(loadedPromo.items.map((item: PromoPlanItem) => ({ ...item, selected: true })));
+        return;
+      }
+    }
+    
+    // If no suggested, load most recent active
+    const activeRes = await fetch("/api/promos?status=active");
+    if (activeRes.ok) {
+      const data = await activeRes.json();
+      if (data.promos?.length > 0) {
+        const loadedPromo = data.promos[0];
+        setPromo(loadedPromo);
+        setEditableItems(loadedPromo.items.map((item: PromoPlanItem) => ({ ...item, selected: true })));
+      }
+    }
+  };
 
   useEffect(() => {
     Promise.all([
       fetch("/api/dishes").then(r => r.ok ? r.json() : { dishes: [] }),
       fetch("/api/inventory/latest").then(r => r.ok ? r.json() : { snapshot: null }),
-    ]).then(([dishData, invData]) => {
+    ]).then(async ([dishData, invData]) => {
       setDishes(dishData.dishes || []);
       setInventory(invData.snapshot);
-      
-      // Load cached promo
-      const cachedPromo = sessionStorage.getItem("lastPromoPlan");
-      const cachedPatch = sessionStorage.getItem("lastUberPatch");
-      if (cachedPromo) setPromoPlan(JSON.parse(cachedPromo));
-      if (cachedPatch) setUberPatch(JSON.parse(cachedPatch));
-      
-      // Check if already activated
-      const activePromos = sessionStorage.getItem("activePromos");
-      if (activePromos && cachedPromo) {
-        const active = JSON.parse(activePromos) as PromoPlan[];
-        const current = JSON.parse(cachedPromo) as PromoPlan;
-        if (active.some(p => p.title === current.title)) {
-          setPromoActivated(true);
-        }
-      }
-      
+      await loadPromos();
       setLoading(false);
     });
   }, []);
@@ -65,10 +78,9 @@ export default function PromoPage() {
   const handleRunStockAgent = async () => {
     setIsPromoLoading(true);
     setPromoError(null);
-    setPromoPlan(null);
+    setPromo(null);
+    setEditableItems([]);
     setUberPatch(null);
-    setUberSent(false);
-    setPromoActivated(false);
 
     try {
       const res = await fetch("/api/plan-promo", { method: "POST" });
@@ -79,10 +91,10 @@ export default function PromoPage() {
       }
 
       const data = await res.json();
-      setPromoPlan(data.promoPlan);
       setUberPatch(data.uberPatch);
-      sessionStorage.setItem("lastPromoPlan", JSON.stringify(data.promoPlan));
-      sessionStorage.setItem("lastUberPatch", JSON.stringify(data.uberPatch));
+      
+      // Refetch promo from DB
+      await loadPromos();
     } catch (e) {
       setPromoError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
     } finally {
@@ -90,24 +102,42 @@ export default function PromoPage() {
     }
   };
 
-  const handleActivatePromo = () => {
-    if (!promoPlan) return;
+  const toggleItemSelection = (idx: number) => {
+    setEditableItems(items => 
+      items.map((item, i) => i === idx ? { ...item, selected: !item.selected } : item)
+    );
+  };
+
+  const updateItemPrice = (idx: number, newPrice: number) => {
+    setEditableItems(items =>
+      items.map((item, i) => i === idx ? { ...item, newPrice } : item)
+    );
+  };
+
+  const selectedItems = editableItems.filter(item => item.selected);
+
+  const handleActivatePromo = async () => {
+    if (!promo || selectedItems.length === 0) return;
     
-    // Save to active promos
-    const existing = sessionStorage.getItem("activePromos");
-    const activePromos: PromoPlan[] = existing ? JSON.parse(existing) : [];
-    
-    // Check if already active
-    if (!activePromos.some(p => p.title === promoPlan.title)) {
-      activePromos.push(promoPlan);
-      sessionStorage.setItem("activePromos", JSON.stringify(activePromos));
+    try {
+      // Update promo with selected items and their edited prices
+      const res = await fetch("/api/promos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ 
+          id: promo.id, 
+          status: "active",
+          items: selectedItems.map(({ selected, ...item }) => item)
+        }),
+      });
+      
+      if (!res.ok) throw new Error("Failed to activate promo");
+      
+      // Redirect to dashboard
+      router.push("/");
+    } catch {
+      setPromoError("Failed to activate promo. Please try again.");
     }
-    
-    setPromoActivated(true);
-    setUberSent(true);
-    
-    // Redirect to dashboard
-    router.push("/");
   };
 
   const canRunAgent = dishes.length > 0 && inventory !== null;
@@ -174,58 +204,102 @@ export default function PromoPage() {
       )}
 
       {/* Promo Results */}
-      {promoPlan && uberPatch && (
+      {promo && (
         <div className="space-y-6">
           {/* Promo Card */}
-          <Card className={`p-6 border-l-4 ${promoActivated ? 'border-l-emerald-500 bg-gradient-to-r from-emerald-50 to-white' : 'border-l-amber-500 bg-gradient-to-r from-amber-50 to-white'}`}>
+          <Card className={`p-6 border-l-4 ${promo.status === 'active' ? 'border-l-emerald-500 bg-gradient-to-r from-emerald-50 to-white' : 'border-l-amber-500 bg-gradient-to-r from-amber-50 to-white'}`}>
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <h3 className="text-xl font-bold text-gray-900">{promoPlan.title}</h3>
-                {promoActivated && (
+                <h3 className="text-xl font-bold text-gray-900">{promo.title}</h3>
+                {promo.status === 'active' && (
                   <span className="bg-emerald-500 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1">
                     <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span>
                     LIVE
                   </span>
                 )}
               </div>
-              <span className={`${promoActivated ? 'bg-emerald-500' : 'bg-amber-500'} text-white text-sm font-bold px-3 py-1 rounded-full`}>
-                {promoPlan.discountPercent}% OFF
+              <span className={`${promo.status === 'active' ? 'bg-emerald-500' : 'bg-amber-500'} text-white text-sm font-bold px-3 py-1 rounded-full`}>
+                {promo.discountPercent}% OFF
               </span>
             </div>
-            <p className="text-gray-600 text-sm mb-4">Duration: {promoPlan.durationDays} days</p>
+            <p className="text-gray-600 text-sm mb-4">Duration: {promo.durationDays} days</p>
+            
+            {promo.status === 'suggested' && (
+              <p className="text-sm text-gray-500 mb-3">Select dishes and adjust prices as needed:</p>
+            )}
+            
             <div className="space-y-2">
-              {promoPlan.items.map((item, idx) => (
+              {editableItems.map((item, idx) => (
                 <div
                   key={idx}
-                  className="flex justify-between items-center p-3 bg-white border border-gray-200 rounded-lg"
+                  className={`flex items-center gap-3 p-3 bg-white border rounded-lg transition-colors ${
+                    item.selected ? 'border-gray-200' : 'border-gray-100 opacity-50'
+                  }`}
                 >
-                  <span className="font-medium text-gray-900">{item.dishName}</span>
-                  <div className="text-right">
-                    <span className="text-gray-400 line-through text-sm mr-2">
-                      {item.oldPrice.toFixed(2)}
+                  {promo.status === 'suggested' && (
+                    <button
+                      onClick={() => toggleItemSelection(idx)}
+                      className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
+                        item.selected 
+                          ? 'bg-amber-500 border-amber-500 text-white' 
+                          : 'border-gray-300 hover:border-gray-400'
+                      }`}
+                    >
+                      {item.selected && (
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </button>
+                  )}
+                  <span className="font-medium text-gray-900 flex-1">{item.dishName}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-400 line-through text-sm">
+                      €{item.oldPrice.toFixed(2)}
                     </span>
-                    <span className={`${promoActivated ? 'text-emerald-600' : 'text-amber-600'} font-bold`}>
-                      {item.newPrice.toFixed(2)}
-                    </span>
+                    {promo.status === 'suggested' ? (
+                      <div className="flex items-center">
+                        <span className="text-gray-500 mr-1">€</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max={item.oldPrice}
+                          value={item.newPrice}
+                          onChange={(e) => updateItemPrice(idx, parseFloat(e.target.value) || 0)}
+                          disabled={!item.selected}
+                          className="w-20 px-2 py-1 text-right font-bold text-amber-600 border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent disabled:opacity-50"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-emerald-600 font-bold">
+                        €{item.newPrice.toFixed(2)}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
             
+            {promo.status === 'suggested' && selectedItems.length === 0 && (
+              <p className="text-amber-600 text-sm mt-3">Select at least one dish to activate the promo.</p>
+            )}
+            
             {/* Activate Button */}
-            {!promoActivated && (
+            {promo.status === 'suggested' && (
               <button
                 onClick={handleActivatePromo}
-                className="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+                disabled={selectedItems.length === 0}
+                className="mt-4 w-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-3 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
-                Activate this promo
+                Activate promo ({selectedItems.length} {selectedItems.length === 1 ? 'dish' : 'dishes'})
               </button>
             )}
             
-            {promoActivated && (
+            {promo.status === 'active' && (
               <div className="mt-4 flex items-center gap-2 text-emerald-600">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -243,7 +317,7 @@ export default function PromoPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
-              <p className="text-gray-700 leading-relaxed">{promoPlan.explanation}</p>
+              <p className="text-gray-700 leading-relaxed">{promo.explanation}</p>
             </div>
           </Card>
 
@@ -261,33 +335,36 @@ export default function PromoPage() {
                 />
                 <h4 className="font-bold text-black mt-3">Maria&apos;s Pizzeria</h4>
               </div>
-              <div className={`${promoActivated ? 'bg-emerald-500' : 'bg-amber-500'} text-white text-center py-2.5 px-4`}>
+              <div className={`${promo.status === 'active' ? 'bg-emerald-500' : 'bg-amber-500'} text-white text-center py-2.5 px-4`}>
                 <span className="font-medium text-sm">
-                  {promoPlan.title} - {promoPlan.discountPercent}% off selected items
+                  {promo.title} - {promo.discountPercent}% off selected items
                 </span>
               </div>
               <div className="p-4 space-y-3">
-                {uberPatch.changes.slice(0, 3).map((change, idx) => (
+                {(promo.status === 'suggested' ? selectedItems : editableItems).slice(0, 3).map((item, idx) => (
                   <div
                     key={idx}
                     className="flex justify-between items-center py-2 border-b border-gray-100 last:border-0"
                   >
                     <div>
-                      <p className="font-medium text-gray-900 text-sm">{change.menu_item_name}</p>
-                      <span className={`text-xs ${promoActivated ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'} px-2 py-0.5 rounded`}>
-                        {change.promo_tag}
+                      <p className="font-medium text-gray-900 text-sm">{item.dishName}</p>
+                      <span className={`text-xs ${promo.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'} px-2 py-0.5 rounded`}>
+                        {Math.round((1 - item.newPrice / item.oldPrice) * 100)}% off
                       </span>
                     </div>
                     <div className="text-right">
                       <span className="text-gray-400 line-through text-xs block">
-                        {change.old_price.toFixed(2)}
+                        €{item.oldPrice.toFixed(2)}
                       </span>
                       <span className="text-emerald-600 font-bold">
-                        {change.new_price.toFixed(2)}
+                        €{item.newPrice.toFixed(2)}
                       </span>
                     </div>
                   </div>
                 ))}
+                {(promo.status === 'suggested' ? selectedItems : editableItems).length === 0 && (
+                  <p className="text-gray-400 text-sm text-center py-2">No dishes selected</p>
+                )}
               </div>
             </Card>
           </div>

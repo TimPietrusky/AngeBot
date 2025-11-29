@@ -44,6 +44,15 @@ export type PromoPlan = {
   explanation: string;
 };
 
+export type PromoStatus = 'suggested' | 'active' | 'expired' | 'cancelled';
+
+export type StoredPromo = PromoPlan & {
+  id: string;
+  status: PromoStatus;
+  createdAt: string;
+  activatedAt?: string;
+};
+
 export type UberMenuPatchChange = {
   item_id: string;
   menu_item_name: string;

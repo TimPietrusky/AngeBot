@@ -1,9 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+
+function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`bg-white rounded-xl shadow-sm border border-gray-200 p-6 ${className}`}>
+      {children}
+    </div>
+  );
+}
 
 export default function AdminPage() {
-  const [isResetting, setIsResetting] = useState(false);
+  const [isResettingInventory, setIsResettingInventory] = useState(false);
+  const [isResettingPromos, setIsResettingPromos] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const handleResetInventory = async () => {
@@ -11,7 +21,7 @@ export default function AdminPage() {
       return;
     }
 
-    setIsResetting(true);
+    setIsResettingInventory(true);
     setMessage(null);
 
     try {
@@ -25,59 +35,92 @@ export default function AdminPage() {
     } catch (e) {
       setMessage("Failed to reset inventory. Please try again.");
     } finally {
-      setIsResetting(false);
+      setIsResettingInventory(false);
+    }
+  };
+
+  const handleResetPromos = async () => {
+    if (!confirm("Are you sure you want to reset all promos? This cannot be undone.")) {
+      return;
+    }
+
+    setIsResettingPromos(true);
+    setMessage(null);
+
+    try {
+      const res = await fetch("/api/promos/reset", {
+        method: "DELETE",
+      });
+
+      if (!res.ok) throw new Error("Failed to reset promos");
+
+      setMessage("Promos have been reset successfully.");
+    } catch (e) {
+      setMessage("Failed to reset promos. Please try again.");
+    } finally {
+      setIsResettingPromos(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-black p-8 font-sans">
-      <main className="max-w-2xl mx-auto space-y-8">
-        <section className="space-y-4">
-          <h1 className="text-3xl font-bold text-zinc-900 dark:text-white">
-            Admin
-          </h1>
-          <p className="text-zinc-600 dark:text-zinc-400">
-            Manage your Stock2Sale data.
-          </p>
-        </section>
+    <div className="space-y-8">
+      <section className="space-y-2">
+        <h1 className="text-3xl font-bold text-gray-900">Admin</h1>
+        <p className="text-gray-600">Manage your AngeBot data.</p>
+      </section>
 
-        <section className="bg-white dark:bg-zinc-900 p-6 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 space-y-4">
-          <h2 className="text-xl font-semibold text-zinc-900 dark:text-white">
-            Reset Inventory
-          </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            This will delete all inventory snapshots. Use this to start fresh.
-          </p>
-
-          {message && (
-            <p
-              className={`text-sm ${
-                message.includes("successfully")
-                  ? "text-green-600 dark:text-green-400"
-                  : "text-red-500"
-              }`}
-            >
-              {message}
-            </p>
-          )}
-
-          <button
-            onClick={handleResetInventory}
-            disabled={isResetting}
-            className="bg-red-600 text-white font-medium py-2 px-4 rounded-md hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {isResetting ? "Resetting..." : "Reset Inventory"}
-          </button>
-        </section>
-
-        <a
-          href="/"
-          className="inline-block text-sm text-zinc-500 dark:text-zinc-400 hover:underline"
+      {message && (
+        <div
+          className={`p-4 rounded-lg ${
+            message.includes("successfully")
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              : "bg-red-50 text-red-700 border border-red-200"
+          }`}
         >
-          Back to home
-        </a>
-      </main>
+          {message}
+        </div>
+      )}
+
+      <div className="grid md:grid-cols-2 gap-6">
+        <Card>
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold text-gray-900">Reset Inventory</h2>
+            <p className="text-sm text-gray-600">
+              This will delete all inventory snapshots. Use this to start fresh with new receipts.
+            </p>
+            <button
+              onClick={handleResetInventory}
+              disabled={isResettingInventory}
+              className="bg-red-600 text-white font-medium py-2.5 px-4 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isResettingInventory ? "Resetting..." : "Reset Inventory"}
+            </button>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold text-gray-900">Reset Promos</h2>
+            <p className="text-sm text-gray-600">
+              This will delete all promos (suggested and active). Use this to clear promo history.
+            </p>
+            <button
+              onClick={handleResetPromos}
+              disabled={isResettingPromos}
+              className="bg-red-600 text-white font-medium py-2.5 px-4 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isResettingPromos ? "Resetting..." : "Reset Promos"}
+            </button>
+          </div>
+        </Card>
+      </div>
+
+      <Link
+        href="/"
+        className="inline-block text-sm text-gray-500 hover:text-[#0066ff] hover:underline"
+      >
+        &larr; Back to dashboard
+      </Link>
     </div>
   );
 }
-

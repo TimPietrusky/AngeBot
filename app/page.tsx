@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Dish, InventorySnapshot, PromoPlan } from "@/lib/types";
+import { Dish, InventorySnapshot, StoredPromo } from "@/lib/types";
 
 function Card({
   children,
@@ -65,8 +65,10 @@ function Spinner() {
 export default function Dashboard() {
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
-  const [promoPlan, setPromoPlan] = useState<PromoPlan | null>(null);
-  const [activePromos, setActivePromos] = useState<PromoPlan[]>([]);
+  const [suggestedPromo, setSuggestedPromo] = useState<StoredPromo | null>(
+    null
+  );
+  const [activePromos, setActivePromos] = useState<StoredPromo[]>([]);
   const [loading, setLoading] = useState(true);
   const [promoLoading, setPromoLoading] = useState(false);
 
@@ -76,22 +78,17 @@ export default function Dashboard() {
       fetch("/api/inventory/latest").then((r) =>
         r.ok ? r.json() : { snapshot: null }
       ),
-    ]).then(([dishData, invData]) => {
+      fetch("/api/promos?status=suggested").then((r) =>
+        r.ok ? r.json() : { promos: [] }
+      ),
+      fetch("/api/promos?status=active").then((r) =>
+        r.ok ? r.json() : { promos: [] }
+      ),
+    ]).then(([dishData, invData, suggestedData, activeData]) => {
       setDishes(dishData.dishes || []);
       setInventory(invData.snapshot);
-
-      // Load cached promo
-      const cachedPromo = sessionStorage.getItem("lastPromoPlan");
-      if (cachedPromo) {
-        setPromoPlan(JSON.parse(cachedPromo));
-      }
-
-      // Load active promos
-      const active = sessionStorage.getItem("activePromos");
-      if (active) {
-        setActivePromos(JSON.parse(active));
-      }
-
+      setSuggestedPromo(suggestedData.promos?.[0] || null);
+      setActivePromos(activeData.promos || []);
       setLoading(false);
     });
   }, []);
@@ -137,12 +134,14 @@ export default function Dashboard() {
     try {
       const res = await fetch("/api/plan-promo", { method: "POST" });
       if (res.ok) {
-        const data = await res.json();
-        setPromoPlan(data.promoPlan);
-        sessionStorage.setItem("lastPromoPlan", JSON.stringify(data.promoPlan));
-        sessionStorage.setItem("lastUberPatch", JSON.stringify(data.uberPatch));
+        // Refetch suggested promo from DB
+        const promoRes = await fetch("/api/promos?status=suggested");
+        if (promoRes.ok) {
+          const promoData = await promoRes.json();
+          setSuggestedPromo(promoData.promos?.[0] || null);
+        }
       }
-    } catch (e) {
+    } catch {
       console.error("Failed to generate promo");
     } finally {
       setPromoLoading(false);
@@ -161,11 +160,6 @@ export default function Dashboard() {
   const expiringItem = getExpiringItem();
   const canGeneratePromo = dishes.length > 0 && inventory !== null;
 
-  // Check if current promo is already active
-  const isPromoActive =
-    promoPlan && activePromos.some((p) => p.title === promoPlan.title);
-  const suggestedPromo = isPromoActive ? null : promoPlan;
-
   return (
     <div className="space-y-10">
       {/* Hero Section */}
@@ -177,19 +171,13 @@ export default function Dashboard() {
           AngeBot turns your inventory into smart promos that sell stock before
           it expires.
         </p>
-        <div className="flex items-center justify-center gap-4 pt-4">
-          <Link
-            href="/dishes"
-            className="bg-[#0066ff] hover:bg-[#0052cc] text-white font-medium px-6 py-3 rounded-lg transition-colors"
-          >
-            {dishes.length === 0 ? "Add your first dish" : "Manage dishes"}
-          </Link>
+        <div className="pt-4">
           <Link
             href="/inventory"
-            className="bg-white hover:bg-gray-50 text-gray-700 font-medium px-6 py-3 rounded-lg border border-gray-300 transition-colors flex items-center gap-2"
+            className="bg-[#0066ff] hover:bg-[#0052cc] text-white font-medium px-8 py-4 rounded-lg transition-colors inline-flex items-center gap-3 text-lg"
           >
             <svg
-              className="w-5 h-5"
+              className="w-6 h-6"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -211,7 +199,7 @@ export default function Dashboard() {
         <Card>
           <div className="space-y-3">
             <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
-              Dishes configured
+              Menu
             </p>
             <p className="text-3xl font-bold text-gray-900">
               {dishes.length} {dishes.length === 1 ? "dish" : "dishes"}
@@ -234,7 +222,7 @@ export default function Dashboard() {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
-                Inventory health
+                Inventory
               </p>
               {inventory && <StatusPill status={inventoryStatus} />}
             </div>
@@ -256,7 +244,7 @@ export default function Dashboard() {
         <Card>
           <div className="space-y-3">
             <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">
-              Suggested promo
+              Promo
             </p>
             {promoLoading ? (
               <div className="flex items-center gap-2 text-gray-600">
@@ -346,8 +334,8 @@ export default function Dashboard() {
         <section className="space-y-4">
           <h2 className="text-xl font-bold text-gray-900">Active Promos</h2>
           <div className="grid gap-4">
-            {activePromos.map((promo, idx) => (
-              <Card key={idx} className="border-l-4 border-l-emerald-500">
+            {activePromos.map((promo) => (
+              <Card key={promo.id} className="border-l-4 border-l-emerald-500">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <Image

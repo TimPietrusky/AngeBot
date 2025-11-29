@@ -190,7 +190,22 @@ Constraints:
 Respond with valid JSON only.`,
     });
 
-    return Response.json(result.object);
+    const { promoPlan, uberPatch } = result.object;
+
+    // 6. Save promo to database (replace any existing suggested promo)
+    if (promoPlan.items.length > 0) {
+      // Delete any existing suggested promos
+      await pool.query(`DELETE FROM promos WHERE status = 'suggested'`);
+      
+      // Insert new promo
+      await pool.query(
+        `INSERT INTO promos (title, discount_percent, duration_days, items, explanation, status)
+         VALUES ($1, $2, $3, $4, $5, 'suggested')`,
+        [promoPlan.title, promoPlan.discountPercent, promoPlan.durationDays, JSON.stringify(promoPlan.items), promoPlan.explanation]
+      );
+    }
+
+    return Response.json({ promoPlan, uberPatch });
 
   } catch (error) {
     console.error('Error planning promo:', error);
