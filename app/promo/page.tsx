@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { StoredPromo, UberMenuPatch, Dish, InventorySnapshot, PromoPlanItem } from "@/lib/types";
 import Link from "next/link";
@@ -23,12 +22,74 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   );
 }
 
+function TransmitModal({ 
+  isOpen, 
+  status, 
+  onClose 
+}: { 
+  isOpen: boolean; 
+  status: 'transmitting' | 'done'; 
+  onClose: () => void;
+}) {
+  if (!isOpen) return null;
+  
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="fixed inset-0 bg-black/50" />
+      <div className="relative bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full mx-4 text-center">
+        <div className="mb-6">
+          <Image
+            src="/ubereats-logo.png"
+            alt="Uber Eats"
+            width={160}
+            height={64}
+            className="h-16 w-auto mx-auto"
+          />
+        </div>
+        
+        {status === 'transmitting' ? (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <svg className="animate-spin h-10 w-10 text-[#06C167]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            </div>
+            <p className="text-lg font-medium text-gray-900">Transmitting to Uber Eats...</p>
+            <p className="text-sm text-gray-500">Sending your promo to the platform</p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="flex justify-center">
+              <div className="w-16 h-16 bg-emerald-500 rounded-full flex items-center justify-center">
+                <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-gray-900">Done!</p>
+              <p className="text-sm text-gray-500 mt-1">Your promo is now live</p>
+            </div>
+            <Link
+              href="/"
+              onClick={onClose}
+              className="inline-block w-full bg-[#0066ff] hover:bg-[#0052cc] text-white font-medium py-3 px-6 rounded-lg transition-colors"
+            >
+              Back to dashboard
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type EditableItem = PromoPlanItem & {
   selected: boolean;
 };
 
 export default function PromoPage() {
-  const router = useRouter();
   const [promo, setPromo] = useState<StoredPromo | null>(null);
   const [editableItems, setEditableItems] = useState<EditableItem[]>([]);
   const [uberPatch, setUberPatch] = useState<UberMenuPatch | null>(null);
@@ -37,6 +98,8 @@ export default function PromoPage() {
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [inventory, setInventory] = useState<InventorySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showTransmitModal, setShowTransmitModal] = useState(false);
+  const [transmitStatus, setTransmitStatus] = useState<'transmitting' | 'done'>('transmitting');
 
   const loadPromos = async () => {
     // Try to load suggested promo first, then active
@@ -119,6 +182,10 @@ export default function PromoPage() {
   const handleActivatePromo = async () => {
     if (!promo || selectedItems.length === 0) return;
     
+    // Show modal with transmitting state
+    setTransmitStatus('transmitting');
+    setShowTransmitModal(true);
+    
     try {
       // Update promo with selected items and their edited prices
       const res = await fetch("/api/promos", {
@@ -133,9 +200,13 @@ export default function PromoPage() {
       
       if (!res.ok) throw new Error("Failed to activate promo");
       
-      // Redirect to dashboard
-      router.push("/");
+      // Wait 2 seconds to simulate transmission
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Show done state
+      setTransmitStatus('done');
     } catch {
+      setShowTransmitModal(false);
       setPromoError("Failed to activate promo. Please try again.");
     }
   };
@@ -370,6 +441,13 @@ export default function PromoPage() {
           </div>
         </div>
       )}
+
+      {/* Transmit Modal */}
+      <TransmitModal 
+        isOpen={showTransmitModal} 
+        status={transmitStatus} 
+        onClose={() => setShowTransmitModal(false)} 
+      />
     </div>
   );
 }
