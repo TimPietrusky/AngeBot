@@ -50,14 +50,24 @@ You will receive an **image of a receipt** that lists food items delivered to th
 
 Extract a list of items with these fields:
 
-- id – a normalized ingredient identifier in snake_case, e.g. "salami", "tomato_sauce", "mozzarella".
-  - Use simple generic ingredient names.
-  - Do not include brand names in the id.
-- name – a short human-readable name, e.g. "Salami".
-- quantity – numeric total amount delivered. Convert to a sensible base unit (e.g. grams or milliliters) where possible.
-- unit – one of "g", "kg", "ml", "l", "pcs".
+- id – a normalized ingredient identifier in snake_case. Map branded/specific items to CANONICAL ingredient names:
+  - Any pizza dough, dough balls → "pizza_dough"
+  - Any tomato sauce, passata, pizza sauce (Mutti, etc.) → "tomato_sauce"
+  - Any mozzarella (fior di latte, buffalo, etc.) → "mozzarella"
+  - Any salami (Milano, Napoli, etc.) → "salami"
+  - Any parmesan, parmigiano → "parmesan"
+  - Any prosciutto → "prosciutto"
+  - Any olive oil → "olive_oil"
+  - Any flour (Tipo 00, etc.) → "flour"
+  - Any basil → "basil"
+  - Any eggs → "eggs"
+  - Use simple snake_case for other items.
+- name – a short human-readable name, e.g. "Mozzarella", "Tomato Sauce".
+- quantity – numeric total amount delivered. Convert to a sensible base unit:
   - Prefer "g" instead of "kg" (convert 5 kg → 5000 g).
   - Prefer "ml" instead of "l" (convert 5 l → 5000 ml).
+  - For items sold in packs (e.g. "20 dough balls"), calculate total: 20 balls x 230g = 4600g.
+- unit – one of "g", "kg", "ml", "l", "pcs".
 - unitPrice – optional, numeric price per unit in euros if clearly available.
 - expiryDate – optional, ISO 8601 date string YYYY-MM-DD if a best-before or expiry date is visible near the item.
 
