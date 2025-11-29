@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: stock2sale-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stock2sale
+      POSTGRES_PASSWORD: stock2sale
+      POSTGRES_DB: stock2sale
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

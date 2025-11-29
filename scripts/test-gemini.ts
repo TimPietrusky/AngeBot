@@ -18,18 +18,13 @@ async function main() {
   console.log('🧪 Testing Gemini API with key ending in:', apiKey.slice(-4));
 
   try {
-    // Using gemini-2.0-flash-exp as the latest model, which is often what users mean by "Gemini 3" in preview contexts
-    // or we can default to gemini-1.5-pro if that fails.
-    // The user specifically asked for "Gemini 3", but the public SDK might not have a "gemini-3" alias yet.
-    // We will try to use the explicit model name if known, otherwise 'gemini-1.5-pro'.
-    // Let's try 'gemini-2.0-flash-exp' first.
-    const modelName = 'gemini-2.0-flash-exp'; 
+    const modelName = 'gemini-3-pro-preview'; 
     
     console.log(`🤖 Generating text with model: ${modelName}...`);
     
     const { text } = await generateText({
       model: google(modelName),
-      prompt: 'Say "Hello, Gemini is working!" if you can read this.',
+      prompt: 'Say "Hello, Gemini 3 is working!" if you can read this.',
     });
 
     console.log('✅ Success! Response:');
@@ -40,4 +35,3 @@ async function main() {
 }
 
 main();
-

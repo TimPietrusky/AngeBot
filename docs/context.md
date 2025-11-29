@@ -3,8 +3,8 @@
 ## About
 
 **Project Name:** stock2sale
-**Description:** This project is a web application built with Next.js. Currently, it is in the initial setup phase, initialized with `create-next-app`.
-**Purpose:** (To be defined - implied to be related to stock management or sales based on the directory name).
+**Description:** A stock management and sales AI assistant for small restaurants.
+**Phase:** Phase 1 (Dish Teacher) - Digitizing menu items from natural language descriptions.
 
 ## Tech Stack
 
@@ -12,59 +12,54 @@
 - **Language:** [TypeScript](https://www.typescriptlang.org/)
 - **UI Library:** [React 19](https://react.dev/)
 - **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
-- **Package Manager:** [pnpm](https://pnpm.io/) (inferred from lockfile)
-- **Linting:** ESLint
+- **Database:** PostgreSQL 16 (via Docker Compose)
+- **AI:** Vercel AI SDK (Google Gemini)
+- **Validation:** Zod
+- **Package Manager:** [pnpm](https://pnpm.io/)
 
 ## Status & Experiments
 
-- **AI Integration:** actively testing various AI models using Vercel AI SDK.
-- **Model Exploration:**
-  - Validated: Gemini models (via `test-gemini.ts`).
-  - Validated: `gemini-3-pro-image-preview` for image generation (via `test-banana.ts`).
-- **Key Insight:** Gemini image models (e.g., `gemini-3-pro-image-preview`) use `generateText()` with `responseModalities: ["IMAGE"]`, NOT `generateImage()`. The `google.image()` method is only for Imagen models.
-- **Future Direction:** exploring diverse AI providers and custom model configurations to ensure robust AI capabilities.
+- **Current Focus:** Phase 1 - Dish Digitization.
+- **Completed:**
+  - Postgres setup via Docker Compose.
+  - Backend API for parsing recipes using Gemini (`/api/parse-recipe`).
+  - Frontend UI for "Teach me your dish" flow.
+- **AI Integration:**
+  - Validated: Gemini models (via `test-gemini.ts` and production usage in `app/api/parse-recipe`).
+  - Model: `gemini-3-pro-preview` used for dish parsing.
+  - Validated: `gemini-3-pro-image-preview` for image generation.
+  - Validated: Gemini vision for image analysis (receipt extraction via `test-receipt-vision.ts`).
+- **Key Insights:**
+  - Image generation: `generateText()` with `responseModalities: ["IMAGE"]`.
+  - Image input: Use `messages` with content parts containing `{ type: "image", image: "data:mime;base64,..." }`.
 
 ## High-Level Architecture
 
 The project uses the **Next.js App Router** architecture.
 
+- **Database:** PostgreSQL instance running locally via `docker-compose`. Connection via `pg` pool (`lib/db.ts`).
 - **Routing:** File-system based routing in the `app/` directory.
-- **Rendering:** React Server Components (RSC) are the default. Client Components are opted-in via `'use client'`.
-- **Styling:** Global styles defined in `app/globals.css` with Tailwind utilities.
+- **Rendering:** Mixed (Server Actions/API Routes for backend logic, Client Components for interactive UI).
 
 ## Project Structure
 
-- `app/`: Contains the application source code, routes, and layouts.
-  - `layout.tsx`: Root layout component.
-  - `page.tsx`: Homepage component.
-  - `globals.css`: Global CSS file including Tailwind directives.
-- `public/`: Static assets (images, icons).
-- `next.config.ts`: Next.js configuration.
-- `tsconfig.json`: TypeScript configuration.
-- `package.json`: Project dependencies and scripts.
+- `app/`:
+  - `api/`: Backend API routes (`parse-recipe`, `dishes`).
+  - `page.tsx`: Main UI for Dish Teacher (Client Component).
+- `lib/`: Shared utilities (`db.ts`, `types.ts`).
+- `scripts/`: Maintenance and test scripts (`init-db.ts`, `test-gemini.ts`).
+- `docker-compose.yml`: Database infrastructure.
 
-## Getting Started for Contributors
+## Getting Started
 
-1.  **Prerequisites:** Node.js (LTS recommended), pnpm.
+1.  **Prerequisites:** Node.js, pnpm, Docker.
 2.  **Setup:**
     ```bash
     pnpm install
+    docker-compose up -d db
+    npx tsx scripts/init-db.ts # Initialize DB schema
     ```
 3.  **Development Server:**
     ```bash
     pnpm dev
     ```
-    Open [http://localhost:3000](http://localhost:3000) to view the app.
-4.  **Building:**
-    ```bash
-    pnpm build
-    ```
-5.  **Linting:**
-    ```bash
-    pnpm lint
-    ```
-
-## Key Conventions
-
-- **React 19:** This project uses React 19, which introduces new features like Actions and improved hooks.
-- **Tailwind v4:** Note that Tailwind v4 configuration might differ slightly from v3 (e.g., CSS-first configuration).
