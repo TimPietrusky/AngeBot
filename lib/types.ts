@@ -27,3 +27,33 @@ export type InventorySnapshot = {
   createdAt: string; // ISO
   items: InventoryItem[];
 };
+
+export type PromoPlanItem = {
+  ingredientId: string;
+  dishId: string;
+  dishName: string;
+  oldPrice: number;
+  newPrice: number;
+};
+
+export type PromoPlan = {
+  title: string;
+  discountPercent: number;
+  durationDays: number;
+  items: PromoPlanItem[];
+  explanation: string;
+};
+
+export type UberMenuPatchChange = {
+  item_id: string;
+  menu_item_name: string;
+  old_price: number;
+  new_price: number;
+  promo_tag: string;
+};
+
+export type UberMenuPatch = {
+  platform: 'uber_eats';
+  store_id: string;
+  changes: UberMenuPatchChange[];
+};

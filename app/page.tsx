@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Dish, InventorySnapshot, InventoryItem } from "@/lib/types";
+import {
+  Dish,
+  InventorySnapshot,
+  InventoryItem,
+  PromoPlan,
+  UberMenuPatch,
+} from "@/lib/types";
 
 function Spinner() {
   return (
@@ -43,6 +49,14 @@ export default function Home() {
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Promo state
+  const [promoPlan, setPromoPlan] = useState<PromoPlan | null>(null);
+  const [uberPatch, setUberPatch] = useState<UberMenuPatch | null>(null);
+  const [isPromoLoading, setIsPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [showJsonPatch, setShowJsonPatch] = useState(false);
+  const [uberSent, setUberSent] = useState(false);
 
   useEffect(() => {
     fetchDishes();
@@ -183,6 +197,62 @@ export default function Home() {
           d.ingredients.some((i) => i.id === item.id)
       ) || dishes.find((d) => d.ingredients.some((i) => i.id === item.id));
     return matchingDish ? matchingDish.name : null;
+  };
+
+  const getDaysUntilExpiry = (expiryDate?: string): number | null => {
+    if (!expiryDate) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const expiry = new Date(expiryDate);
+    expiry.setHours(0, 0, 0, 0);
+    return Math.ceil(
+      (expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+    );
+  };
+
+  const getExpiryStatus = (
+    expiryDate?: string
+  ): "critical" | "warning" | "ok" | null => {
+    const days = getDaysUntilExpiry(expiryDate);
+    if (days === null) return null;
+    if (days <= 3) return "critical";
+    if (days <= 7) return "warning";
+    return "ok";
+  };
+
+  const handleRunStockAgent = async () => {
+    setIsPromoLoading(true);
+    setPromoError(null);
+    setPromoPlan(null);
+    setUberPatch(null);
+    setUberSent(false);
+
+    try {
+      const res = await fetch("/api/plan-promo", {
+        method: "POST",
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || "Failed to plan promo");
+      }
+
+      const data = await res.json();
+      setPromoPlan(data.promoPlan);
+      setUberPatch(data.uberPatch);
+    } catch (e) {
+      setPromoError(
+        e instanceof Error
+          ? e.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setIsPromoLoading(false);
+    }
+  };
+
+  const handleSendToUber = () => {
+    setUberSent(true);
   };
 
   return (
@@ -405,17 +475,58 @@ export default function Home() {
                   {inventorySnapshot.items.map((item, idx) => {
                     const maxDishes = calculateMaxDishes(item);
                     const dishName = getDishNameForCalculation(item);
+                    const expiryStatus = getExpiryStatus(item.expiryDate);
+                    const daysLeft = getDaysUntilExpiry(item.expiryDate);
 
                     return (
-                      <tr key={idx}>
+                      <tr
+                        key={idx}
+                        className={
+                          expiryStatus === "critical"
+                            ? "bg-red-50 dark:bg-red-950/30"
+                            : expiryStatus === "warning"
+                            ? "bg-amber-50 dark:bg-amber-950/30"
+                            : ""
+                        }
+                      >
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-zinc-900 dark:text-white">
-                          {item.name}
+                          <div className="flex items-center gap-2">
+                            {item.name}
+                            {expiryStatus === "critical" && (
+                              <span className="px-2 py-0.5 text-xs font-bold bg-red-500 text-white rounded">
+                                EXPIRING
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">
                           {item.quantity} {item.unit}
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">
-                          {item.expiryDate || "–"}
+                        <td
+                          className={`px-6 py-4 whitespace-nowrap text-sm ${
+                            expiryStatus === "critical"
+                              ? "text-red-600 dark:text-red-400 font-bold"
+                              : expiryStatus === "warning"
+                              ? "text-amber-600 dark:text-amber-400 font-medium"
+                              : "text-zinc-500 dark:text-zinc-400"
+                          }`}
+                        >
+                          {item.expiryDate ? (
+                            <span>
+                              {item.expiryDate}
+                              {daysLeft !== null && (
+                                <span className="ml-2 text-xs">
+                                  (
+                                  {daysLeft <= 0
+                                    ? "expired"
+                                    : `${daysLeft}d left`}
+                                  )
+                                </span>
+                              )}
+                            </span>
+                          ) : (
+                            "–"
+                          )}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">
                           {maxDishes !== null ? (
@@ -436,6 +547,196 @@ export default function Home() {
               We matched your stock to your recipes. Next step: use this to plan
               promos and avoid waste.
             </p>
+          </section>
+        )}
+
+        {/* Step 3 - Promo Planning */}
+        {inventorySnapshot && dishes.length > 0 && (
+          <section className="space-y-4 pt-8 border-t border-zinc-200 dark:border-zinc-800">
+            <div className="space-y-2">
+              <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">
+                Step 3 – Let the stock agent plan a promo
+              </h2>
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Based on your recipes and current stock, Stock2Sale can find
+                risky ingredients and design a promo to sell them before they
+                expire.
+              </p>
+            </div>
+
+            <button
+              onClick={handleRunStockAgent}
+              disabled={isPromoLoading}
+              className="bg-amber-500 hover:bg-amber-600 text-white font-medium py-2.5 px-6 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+            >
+              {isPromoLoading ? (
+                <>
+                  <Spinner />
+                  Analyzing stock...
+                </>
+              ) : (
+                "Run stock agent"
+              )}
+            </button>
+
+            {promoError && <p className="text-red-500 text-sm">{promoError}</p>}
+
+            {/* Promo Results */}
+            {promoPlan && uberPatch && (
+              <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                {/* Promo Card */}
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-6 rounded-xl">
+                  <div className="flex items-start justify-between mb-4">
+                    <h3 className="text-xl font-bold text-zinc-900 dark:text-white">
+                      {promoPlan.title}
+                    </h3>
+                    <span className="bg-amber-500 text-white text-sm font-bold px-3 py-1 rounded-full">
+                      {promoPlan.discountPercent}% OFF
+                    </span>
+                  </div>
+                  <p className="text-zinc-600 dark:text-zinc-400 text-sm mb-4">
+                    Duration: {promoPlan.durationDays} days
+                  </p>
+                  <div className="space-y-2">
+                    {promoPlan.items.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="flex justify-between items-center p-3 bg-white dark:bg-zinc-800 rounded-lg"
+                      >
+                        <span className="font-medium text-zinc-900 dark:text-white">
+                          {item.dishName}
+                        </span>
+                        <div className="text-right">
+                          <span className="text-zinc-400 line-through text-sm mr-2">
+                            {item.oldPrice.toFixed(2)}
+                          </span>
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">
+                            {item.newPrice.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* AI Explanation Bubble */}
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-4 rounded-xl">
+                  <div className="flex gap-3">
+                    <div className="shrink-0 w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
+                      <svg
+                        className="w-4 h-4 text-white"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M13 10V3L4 14h7v7l9-11h-7z"
+                        />
+                      </svg>
+                    </div>
+                    <p className="text-zinc-700 dark:text-zinc-300 text-sm leading-relaxed">
+                      {promoPlan.explanation}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Fake Uber Menu Preview */}
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden max-w-sm mx-auto">
+                  <div className="bg-black text-white p-4">
+                    <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
+                      <span>Uber</span>
+                      <span>Eats</span>
+                    </div>
+                    <h4 className="font-bold">Maria&apos;s Pizzeria</h4>
+                  </div>
+                  <div className="bg-amber-500 text-white text-center py-2 px-4">
+                    <span className="font-medium text-sm">
+                      {promoPlan.title} – {promoPlan.discountPercent}% off
+                      selected items
+                    </span>
+                  </div>
+                  <div className="p-4 space-y-3">
+                    {uberPatch.changes.slice(0, 3).map((change, idx) => (
+                      <div
+                        key={idx}
+                        className="flex justify-between items-center py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0"
+                      >
+                        <div>
+                          <p className="font-medium text-zinc-900 dark:text-white text-sm">
+                            {change.menu_item_name}
+                          </p>
+                          <span className="text-xs bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded">
+                            {change.promo_tag}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-zinc-400 line-through text-xs block">
+                            {change.old_price.toFixed(2)}
+                          </span>
+                          <span className="text-green-600 dark:text-green-400 font-bold">
+                            {change.new_price.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* JSON Patch Preview */}
+                <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => setShowJsonPatch(!showJsonPatch)}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <span className="font-medium text-zinc-900 dark:text-white text-sm">
+                      What we would send to Uber Eats
+                    </span>
+                    <svg
+                      className={`w-5 h-5 text-zinc-500 transition-transform ${
+                        showJsonPatch ? "rotate-180" : ""
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M19 9l-7 7-7-7"
+                      />
+                    </svg>
+                  </button>
+                  {showJsonPatch && (
+                    <div className="p-4 bg-zinc-900">
+                      <pre className="text-xs text-green-400 overflow-x-auto">
+                        {JSON.stringify(uberPatch, null, 2)}
+                      </pre>
+                      <div className="mt-4 flex items-center gap-3">
+                        <button
+                          onClick={handleSendToUber}
+                          disabled={uberSent}
+                          className="bg-zinc-700 hover:bg-zinc-600 text-white text-sm font-medium py-2 px-4 rounded disabled:opacity-50 transition-colors"
+                        >
+                          {uberSent
+                            ? "Sent (simulated)"
+                            : "Send to Uber (sandbox)"}
+                        </button>
+                        {uberSent && (
+                          <span className="text-green-400 text-sm">
+                            Promo sent (simulated). In production this JSON
+                            would be sent to Uber Eats Marketplace API.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </section>
         )}
 

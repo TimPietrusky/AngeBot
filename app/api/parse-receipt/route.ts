@@ -82,6 +82,41 @@ Ignore non-food items and fees (delivery charges, VAT, etc.).`
     const id = randomUUID();
     const createdAt = new Date().toISOString();
 
+    // Add default expiry dates based on ingredient type if not provided
+    const defaultShelfLife: Record<string, number> = {
+      // Fresh items - short shelf life (3-5 days)
+      mozzarella: 5,
+      basil: 3,
+      // Cured meats - medium shelf life (7-10 days)  
+      salami: 7,
+      prosciutto: 7,
+      // Sauces and oils - longer shelf life
+      tomato_sauce: 14,
+      olive_oil: 90,
+      // Dry goods - very long shelf life
+      flour: 180,
+      pizza_dough: 3, // fresh dough expires fast
+      // Dairy
+      parmesan: 30,
+      eggs: 21,
+    };
+
+    const today = new Date();
+    const itemsWithExpiry = inventoryData.items.map(item => {
+      if (item.expiryDate) return item; // already has expiry
+      
+      const shelfDays = defaultShelfLife[item.id];
+      if (shelfDays) {
+        const expiry = new Date(today);
+        expiry.setDate(expiry.getDate() + shelfDays);
+        return {
+          ...item,
+          expiryDate: expiry.toISOString().split('T')[0], // YYYY-MM-DD
+        };
+      }
+      return item;
+    });
+
     const query = `
       INSERT INTO inventory_snapshots (id, items, created_at)
       VALUES ($1, $2, $3)
@@ -90,7 +125,7 @@ Ignore non-food items and fees (delivery charges, VAT, etc.).`
 
     const values = [
       id,
-      JSON.stringify(inventoryData.items),
+      JSON.stringify(itemsWithExpiry),
       createdAt
     ];
 
@@ -100,7 +135,7 @@ Ignore non-food items and fees (delivery charges, VAT, etc.).`
       snapshot: {
         id,
         createdAt,
-        items: inventoryData.items
+        items: itemsWithExpiry
       }
     });
 
